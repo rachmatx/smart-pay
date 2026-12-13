@@ -25,7 +25,7 @@ void main() {
   testWidgets('beranda tampil dengan indikator server', (tester) async {
     await tester.pumpWidget(const SmartPayApp());
     await tester.pumpAndSettle();
-    expect(find.text('SmartPay'), findsOneWidget);
+    expect(find.text('Smart Pay'), findsOneWidget);
     expect(find.text('Railway (online)'), findsOneWidget);
     expect(find.text('Tagihan Uji'), findsOneWidget);
   });

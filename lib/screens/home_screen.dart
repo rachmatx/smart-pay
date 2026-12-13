@@ -122,10 +122,10 @@ class _HomeScreenState extends State<HomeScreen> {
       elevation: 0,
       title: Row(
         children: [
-          const Icon(Icons.shield_outlined, color: Colors.white, size: 24),
+          Image.asset('assets/brand/logo_white.png', height: 24),
           const SizedBox(width: 8),
           const Text(
-            'SmartPay',
+            'Smart Pay',
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
