@@ -2,74 +2,99 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../models/transaction.dart';
+import '../services/app_settings.dart';
+import '../services/connection_monitor.dart';
 import '../services/payment_service.dart';
+import '../utils/format.dart';
+import '../widgets/error_panel.dart';
 import 'qr_scanner_screen.dart';
 import 'send_money_screen.dart';
-
-double globalTopUpTotal = 0;
+import 'settings/server_settings_screen.dart';
+import 'test_bill_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.onOpenTab});
+
+  /// Pindah tab di MainScreen (1 Riwayat, 3 Dompet, 4 Saya).
+  final ValueChanged<int>? onOpenTab;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  double _balance = 1250000;
+  double _spent = 0;
   List<TransactionModel> _transactions = [];
   bool _isLoadingFeed = true;
+  Object? _feedError;
+
+  double get _balance {
+    final s = AppSettings.instance;
+    return s.startBalance + s.topUpTotal - _spent;
+  }
 
   @override
   void initState() {
     super.initState();
+    AppSettings.instance.addListener(_onSettings);
     _fetchTransactions();
+    final monitor = ConnectionMonitor.instance;
+    if (monitor.report == null && !monitor.checking) monitor.refresh();
+  }
+
+  @override
+  void dispose() {
+    AppSettings.instance.removeListener(_onSettings);
+    super.dispose();
+  }
+
+  void _onSettings() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _fetchTransactions() async {
     try {
-      final data = await PaymentService().fetchTransactionHistory();
-      if (mounted) {
-        setState(() {
-          _transactions = data;
-          
-          double spent = 0;
-          for (var tx in _transactions) {
-            if (tx.status == 'SUCCESS') {
-              spent += tx.amount;
-            }
-          }
-          _balance = 1250000 + globalTopUpTotal - spent;
-          
-          _isLoadingFeed = false;
-        });
-      }
+      final data = await PaymentService().fetchTransactionHistory(limit: 100);
+      if (!mounted) return;
+      setState(() {
+        _transactions = data.take(5).toList();
+        _spent = data
+            .where((tx) => tx.status == 'SUCCESS')
+            .fold(0.0, (sum, tx) => sum + tx.amount);
+        _isLoadingFeed = false;
+        _feedError = null;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoadingFeed = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _isLoadingFeed = false;
+        _feedError = e;
+      });
     }
   }
 
-  String _formatRupiah(double value) {
-    final formatted = value.toStringAsFixed(0);
-    final buffer = StringBuffer();
-    for (int i = 0; i < formatted.length; i++) {
-      if (i > 0 && (formatted.length - i) % 3 == 0) {
-        buffer.write('.');
-      }
-      buffer.write(formatted[i]);
-    }
-    return buffer.toString();
+  Future<void> _openServerSettings() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ServerSettingsScreen()),
+    );
+    if (!mounted) return;
+    setState(() => _isLoadingFeed = true);
+    _fetchTransactions();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      body: CustomScrollView(
+      body: RefreshIndicator(
+        onRefresh: () async {
+          await Future.wait([
+            _fetchTransactions(),
+            ConnectionMonitor.instance.refresh(),
+          ]);
+        },
+        child: CustomScrollView(
         slivers: [
           _buildSliverAppBar(context),
           SliverToBoxAdapter(
@@ -83,6 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -96,24 +122,22 @@ class _HomeScreenState extends State<HomeScreen> {
       elevation: 0,
       title: Row(
         children: [
-          const Icon(Icons.shield_outlined, color: Colors.white, size: 24),
+          Image.asset('assets/brand/logo_white.png', height: 24),
           const SizedBox(width: 8),
           const Text(
-            'SmartPay',
+            'Smart Pay',
             style: TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
               fontSize: 18,
             ),
           ),
-          const Spacer(),
-          IconButton(
-            icon: const Icon(Icons.notifications_none, color: Colors.white),
-            onPressed: () {},
-          ),
-          IconButton(
-            icon: const Icon(Icons.person_outline, color: Colors.white),
-            onPressed: () {},
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: _ServerChip(onTap: _openServerSettings),
+            ),
           ),
         ],
       ),
@@ -141,7 +165,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         Text(
-                          _formatRupiah(_balance),
+                          formatRupiah(_balance, withSymbol: false),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 32,
@@ -164,10 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                               TextButton(
                                 onPressed: () {
-                                  setState(() {
-                                    globalTopUpTotal += 500000;
-                                  });
-                                  _fetchTransactions(); // trigger balance recalculation
+                                  AppSettings.instance.addTopUp(500000);
                                   Navigator.pop(ctx);
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(content: Text('Isi saldo berhasil!')),
@@ -220,16 +241,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     _QuickActionBtn(
                       icon: Icons.account_balance_wallet_outlined,
-                      label: 'Isi Saldo',
-                      onTap: () {
-                        setState(() {
-                          globalTopUpTotal += 500000;
-                        });
-                        _fetchTransactions();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Isi saldo Rp 500.000 berhasil!')),
-                        );
-                      },
+                      label: 'Dompet',
+                      onTap: () => widget.onOpenTab?.call(3),
                     ),
                     _QuickActionBtn(
                       icon: Icons.send_outlined,
@@ -243,9 +256,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                     ),
                     _QuickActionBtn(
-                      icon: Icons.call_received,
-                      label: 'Minta',
-                      onTap: () {},
+                      icon: Icons.receipt_long_outlined,
+                      label: 'Tagihan Uji',
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const TestBillScreen()),
+                        );
+                        _fetchTransactions();
+                      },
                     ),
                   ],
                 ),
@@ -279,8 +298,8 @@ class _HomeScreenState extends State<HomeScreen> {
         itemCount: services.length,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 4,
-          childAspectRatio: 0.9,
-          mainAxisSpacing: 16,
+          mainAxisExtent: 100,
+          mainAxisSpacing: 12,
           crossAxisSpacing: 16,
         ),
         itemBuilder: (context, index) {
@@ -304,6 +323,8 @@ class _HomeScreenState extends State<HomeScreen> {
               Text(
                 service['label'] as String,
                 textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 12,
                   color: AppTheme.textPrimary,
@@ -406,18 +427,36 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: AppTheme.textPrimary,
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.refresh, size: 20),
-                onPressed: () {
-                  setState(() => _isLoadingFeed = true);
-                  _fetchTransactions();
-                },
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Muat ulang',
+                    icon: const Icon(Icons.refresh, size: 20),
+                    onPressed: () {
+                      setState(() => _isLoadingFeed = true);
+                      _fetchTransactions();
+                    },
+                  ),
+                  TextButton(
+                    onPressed: () => widget.onOpenTab?.call(1),
+                    child: const Text('Semua'),
+                  ),
+                ],
               )
             ],
           ),
           const SizedBox(height: 16),
           if (_isLoadingFeed)
             const Center(child: CircularProgressIndicator())
+          else if (_feedError != null)
+            ErrorPanel(
+              error: _feedError!,
+              onRetry: () {
+                setState(() => _isLoadingFeed = true);
+                _fetchTransactions();
+              },
+            )
           else if (_transactions.isEmpty)
             const Center(
               child: Padding(
@@ -431,9 +470,7 @@ class _HomeScreenState extends State<HomeScreen> {
               final icon = tx.method == 'QRIS' ? Icons.qr_code : Icons.account_balance;
               final title = tx.method == 'QRIS' ? 'Pembayaran QRIS' : 'Transfer Bank';
               
-              // format date
-              final d = tx.createdAt?.toUtc().add(const Duration(hours: 7));
-              final dateStr = d != null ? '${d.day}/${d.month}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} WIB' : 'Waktu tidak diketahui';
+              final dateStr = formatWib(tx.createdAt);
               
               return Column(
                 children: [
@@ -441,7 +478,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     icon: icon,
                     title: title,
                     date: dateStr,
-                    amount: '-Rp ${_formatRupiah(tx.amount)}',
+                    amount: '-${formatRupiah(tx.amount)}',
                     isPositive: isPositive,
                   ),
                   const Divider(),
@@ -546,3 +583,55 @@ class _FeedItem extends StatelessWidget {
   }
 }
 
+
+/// Indikator server aktif di header: titik hijau/merah + nama profil.
+class _ServerChip extends StatelessWidget {
+  const _ServerChip({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final monitor = ConnectionMonitor.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([monitor, AppSettings.instance]),
+      builder: (context, _) {
+        final report = monitor.report;
+        final color = monitor.checking || report == null
+            ? Colors.white70
+            : report.ready
+                ? const Color(0xFF4ADE80)
+                : const Color(0xFFFCA5A5);
+        return Tooltip(
+          message: report?.summary ?? 'Server & Koneksi',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 170),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.circle, size: 9, color: color),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      AppSettings.instance.active.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

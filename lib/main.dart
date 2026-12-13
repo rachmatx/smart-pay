@@ -6,11 +6,15 @@ import 'package:flutter/material.dart';
 import 'config/app_theme.dart';
 import 'screens/deep_link_payment_screen.dart';
 import 'screens/main_screen.dart';
+import 'screens/settings/import_config.dart';
+import 'services/app_settings.dart';
 import 'services/deep_link.dart';
+import 'services/qr_parser.dart';
 
 /// Titik masuk utama aplikasi SmartPay.
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppSettings.instance.load();
   runApp(SmartPayApp(links: AppLinks().uriLinkStream));
 }
 
@@ -36,6 +40,11 @@ class _SmartPayAppState extends State<SmartPayApp> {
   }
 
   void _openLink(Uri uri) {
+    if (uri.scheme.toLowerCase() == PaymentLink.scheme &&
+        uri.host.toLowerCase() == 'config') {
+      _openConfigLink(uri);
+      return;
+    }
     final link = PaymentLink.parse(uri);
     if (link == null) return;
     DeepLinkSession.returnLabel = link.sourceLabel;
@@ -54,6 +63,19 @@ class _SmartPayAppState extends State<SmartPayApp> {
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  /// `smartpay://config?...` dari QR/link: selalu minta konfirmasi dulu.
+  void _openConfigLink(Uri uri) {
+    final config = QrParser.parseConfig(uri);
+    if (config == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Context overlay berada di bawah Navigator, jadi bisa membuka dialog.
+      final context = _navigatorKey.currentState?.overlay?.context;
+      if (context == null) return;
+      confirmImportConfig(context, config);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
   @override
   void dispose() {
     _linkSub?.cancel();
@@ -63,7 +85,7 @@ class _SmartPayAppState extends State<SmartPayApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'SmartPay',
+      title: 'Smart Pay',
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,

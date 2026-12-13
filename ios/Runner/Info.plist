@@ -79,5 +79,11 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Kamera dipakai untuk memindai QR tagihan.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Galeri dipakai untuk memilih gambar QR tagihan.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID dipakai untuk mengonfirmasi pembayaran.</string>
 </dict>
 </plist>

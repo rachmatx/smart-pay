@@ -23,24 +23,32 @@ Smart Pay is a secure, premium digital wallet application built with the Flutter
 
 ## Development & Setup
 
-### 1. Configuration
-Before compiling the application, ensure it points to the correct production or local Payment API. Open the following file:
-`lib/config/merchant_config.dart`
+### 1. Configuration (no rebuild needed)
+Server URL and API key are **set inside the app**: *Saya > Server & Koneksi*. Each phone can keep
+several profiles and switch between them:
 
-Ensure the variables are set to match your backend:
-```dart
-class MerchantConfig {
-  static final MerchantConfig _instance = MerchantConfig._internal();
-  factory MerchantConfig() => _instance;
-  MerchantConfig._internal();
+| Profile | URL | When |
+| --- | --- | --- |
+| Railway (online) | `https://<your-service>.up.railway.app` | Same as Laundry's `PAYMENT_API_URL` (the `/api/transactions` suffix is stripped automatically) |
+| Laptop via WiFi | `http://<laptop-ip>:3000` | Phone and laptop on the same WiFi/hotspot; `npm start` prints the IP |
+| HP via USB | `http://127.0.0.1:3000` | After `adb reverse tcp:3000 tcp:3000` |
+| Emulator Android | `http://10.0.2.2:3000` | Android emulator on the same PC |
+| Server di HP (Termux) | `http://127.0.0.1:3000` | payment-api running on the phone itself |
 
-  /// API URL of the Node.js Payment API (e.g., Railway URL)
-  String baseUrl = 'https://payment-api-production-ba66.up.railway.app';
+* **Tes Koneksi** checks, step by step: server reachable, it is payment-api, API key accepted,
+  and `PAYMENT_WEBHOOK_SECRET` configured (needed for status and payment).
+* **Impor dari QR**: `npm start` in payment-api prints a `smartpay://config?...` QR with URL + key.
+  Profiles can also be shared to another phone with **Bagikan**. Imports always ask for confirmation.
+* The API key must equal `PAYMENT_API_KEY` in Sparkleen Laundry (and `API_KEY` in payment-api).
+* Defaults live in `lib/config/server_profile.dart` (`ServerPresets`).
 
-  /// Master API Key matching the Node.js server
-  String apiKey = 'my-super-secret-key-123';
-}
-```
+### Testing tools in the app
+* **Buat tagihan uji** (Saya / Beranda): creates a `UJI-SMARTPAY-xxxx` bill on the active server, shows
+  its QR + ID and lets you pay it, so the full flow can be tested without the Sparkleen app.
+* **Scan**: camera, **Dari Galeri** (pick a screenshot/photo of a QR), **Tempel** (clipboard), or manual ID.
+  Torch and front/back camera switch are available.
+* **Log API**: last 100 requests with status, latency and response body (API key never logged).
+* PIN default `123456`, changeable in *Saya > Keamanan*; biometrics can be turned off there.
 
 ### 2. Running in Debug Mode
 To run the app on your connected device in debug mode (allows Hot Reload but includes debugging bloat):

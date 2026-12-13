@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../config/app_theme.dart';
 import '../models/transaction.dart';
 import '../services/deep_link.dart';
+import '../services/api_client.dart';
 import '../services/payment_service.dart';
 import '../widgets/primary_button.dart';
 import 'main_screen.dart';
@@ -59,14 +60,16 @@ class _StatusScreenState extends State<StatusScreen> with SingleTickerProviderSt
       final result = await _paymentService.checkStatus(
         transactionId: widget.transactionId,
       );
+      if (!mounted) return;
       setState(() {
         _transaction = result;
         _isLoading = false;
       });
       _animController.forward(from: 0);
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = friendlyError(e);
         _isLoading = false;
       });
     }
@@ -97,7 +100,7 @@ class _StatusScreenState extends State<StatusScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.primaryColor, // DANA blue background for success
+      backgroundColor: AppTheme.primaryColor, 
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Colors.white))
           : _error != null

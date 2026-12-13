@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 
 class AppTheme {
   // Brand Colors
-  static const Color primaryColor = Color(0xFF118EEA); // DANA Blue
-  static const Color primaryDark = Color(0xFF0B7AD1);  // DANA Blue Dark
+  static const Color primaryColor = Color(0xFF118EEA); // Smart Pay Blue
+  static const Color primaryDark = Color(0xFF0B7AD1);  // Smart Pay Blue Dark
   static const Color primaryLight = Color(0xFFE6F3FD);
   
   // Neutral Colors
@@ -14,6 +14,7 @@ class AppTheme {
   // Semantic Colors
   static const Color success = Color(0xFF10B981);
   static const Color error = Color(0xFFEF4444);
+  static const Color warning = Color(0xFFF59E0B);
   
   // Text Colors
   static const Color textPrimary = Color(0xFF1E293B);

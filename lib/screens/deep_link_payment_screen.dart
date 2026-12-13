@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 import '../models/transaction.dart';
 import '../services/payment_service.dart';
-import '../widgets/primary_button.dart';
+import '../widgets/error_panel.dart';
 import 'payment_confirmation_screen.dart';
 
 /// Layar perantara saat Smart Pay dibuka lewat link `smartpay://pay`.
@@ -27,7 +27,7 @@ class DeepLinkPaymentScreen extends StatefulWidget {
 }
 
 class _DeepLinkPaymentScreenState extends State<DeepLinkPaymentScreen> {
-  String? _error;
+  Object? _error;
 
   @override
   void initState() {
@@ -57,7 +57,7 @@ class _DeepLinkPaymentScreenState extends State<DeepLinkPaymentScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString().replaceAll('Exception: ', ''));
+      setState(() => _error = e);
     }
   }
 
@@ -82,19 +82,12 @@ class _DeepLinkPaymentScreenState extends State<DeepLinkPaymentScreen> {
                     Text('Mengecek tagihan…'),
                   ],
                 )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.error_outline_rounded,
-                      size: 56,
-                      color: AppTheme.error,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(error, textAlign: TextAlign.center),
-                    const SizedBox(height: 24),
-                    PrimaryButton(label: 'Coba Lagi', onPressed: _load),
-                  ],
+              : SingleChildScrollView(
+                  child: ErrorPanel(
+                    title: 'Tagihan belum bisa dibuka',
+                    error: error,
+                    onRetry: _load,
+                  ),
                 ),
         ),
       ),

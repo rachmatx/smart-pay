@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
-import '../services/payment_service.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
-import 'payment_confirmation_screen.dart';
+import 'profile_screen.dart';
 import 'qr_scanner_screen.dart';
+import 'wallet_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -16,116 +16,31 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
+  int _reload = 0;
 
-  final List<Widget> _screens = [
-    const HomeScreen(),
-    const HistoryScreen(),
-    _DummyScreen(title: 'Pay'), // Not normally accessed via index, it's a FAB
-    _DummyScreen(title: 'Dompet'),
-    _DummyScreen(title: 'Saya'),
-  ];
+  /// Tab dibangun ulang saat dibuka agar data (riwayat, saldo) selalu baru.
+  Widget _screenFor(int index) => switch (index) {
+        1 => const HistoryScreen(),
+        3 => const WalletScreen(),
+        4 => const ProfileScreen(),
+        _ => HomeScreen(onOpenTab: (i) => setState(() => _currentIndex = i)),
+      };
 
-  void _openQrScanner() {
-    Navigator.push(
+  Future<void> _openQrScanner() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const QrScannerScreen()),
     );
-  }
-
-  void _showInputTransactionDialog() {
-    final controller = TextEditingController();
-    bool isLoading = false;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setStateDialog) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              title: const Text('Input ID Transaksi', style: TextStyle(fontWeight: FontWeight.bold)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Salin ID Transaksi dari layar kasir:',
-                    style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: controller,
-                    decoration: InputDecoration(
-                      hintText: 'Tempel ID transaksi di sini',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    ),
-                  ),
-                  if (isLoading) ...[
-                    const SizedBox(height: 16),
-                    const CircularProgressIndicator(),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isLoading ? null : () => Navigator.pop(ctx),
-                  child: const Text('Batal', style: TextStyle(color: AppTheme.textSecondary)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: isLoading
-                      ? null
-                      : () async {
-                          final trxId = controller.text.trim();
-                          if (trxId.isEmpty) return;
-
-                          setStateDialog(() => isLoading = true);
-
-                          try {
-                            final transaction = await PaymentService().checkStatus(transactionId: trxId);
-                            
-                            if (!mounted) return;
-                            Navigator.pop(ctx);
-
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PaymentConfirmationScreen(transaction: transaction),
-                              ),
-                            );
-                          } catch (e) {
-                            setStateDialog(() => isLoading = false);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('Error: ${e.toString()}'),
-                                backgroundColor: AppTheme.error,
-                              ),
-                            );
-                          }
-                        },
-                  child: const Text('Cari & Bayar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
+    if (mounted) setState(() => _reload++); // muat ulang tab aktif
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.background,
-      body: IndexedStack(
-        index: _currentIndex == 2 ? 0 : _currentIndex, // Keep on current if middle is tapped
-        children: _screens,
+      body: KeyedSubtree(
+        key: ValueKey('$_currentIndex-$_reload'),
+        child: _screenFor(_currentIndex),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _openQrScanner,
@@ -187,25 +102,6 @@ class _MainScreenState extends State<MainScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _DummyScreen extends StatelessWidget {
-  final String title;
-  const _DummyScreen({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Text(
-        'Halaman $title\n(Segera Hadir)',
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: 20,
-          color: AppTheme.textSecondary,
-        ),
       ),
     );
   }
