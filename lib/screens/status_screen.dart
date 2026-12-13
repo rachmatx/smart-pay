@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config/app_theme.dart';
 import '../models/transaction.dart';
+import '../services/deep_link.dart';
 import '../services/payment_service.dart';
 import '../widgets/primary_button.dart';
 import 'main_screen.dart';
@@ -303,6 +305,13 @@ class _StatusScreenState extends State<StatusScreen> with SingleTickerProviderSt
                   ),
                   const SizedBox(height: 12),
                 ],
+                if (_isSuccess && DeepLinkSession.returnLabel != null) ...[
+                  PrimaryButton(
+                    label: 'Kembali ke ${DeepLinkSession.returnLabel}',
+                    onPressed: _returnToCaller,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 SizedBox(
                   width: double.infinity,
                   height: 56,
@@ -338,7 +347,15 @@ class _StatusScreenState extends State<StatusScreen> with SingleTickerProviderSt
     return '${d.day} ${months[d.month - 1]} ${d.year} • ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')} WIB';
   }
 
+  /// Menutup Smart Pay agar pengguna kembali ke aplikasi pemanggil
+  /// (mis. Sparkleen), yang akan mengecek ulang status tagihan.
+  void _returnToCaller() {
+    _goHome();
+    SystemNavigator.pop();
+  }
+
   void _goHome() {
+    DeepLinkSession.clear();
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const MainScreen()),
