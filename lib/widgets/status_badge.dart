@@ -7,9 +7,13 @@ class StatusBadge extends StatelessWidget {
   const StatusBadge({
     super.key,
     required this.status,
+    this.compact = false,
   });
 
   final String status;
+
+  /// Versi kecil untuk daftar.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +31,12 @@ class StatusBadge extends StatelessWidget {
         textColor = Colors.green.shade800;
         label = 'Berhasil';
         break;
+      case 'cancelled':
+      case 'expired':
+        bgColor = Colors.grey.shade200;
+        textColor = Colors.grey.shade800;
+        label = status.toLowerCase() == 'expired' ? 'Kedaluwarsa' : 'Dibatalkan';
+        break;
       case 'failed':
       case 'error':
         bgColor = Colors.red.shade100;
@@ -42,14 +52,16 @@ class StatusBadge extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: compact
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         label,
-        style: theme.textTheme.labelLarge?.copyWith(
+        style: (compact ? theme.textTheme.labelSmall : theme.textTheme.labelLarge)?.copyWith(
           color: textColor,
           fontWeight: FontWeight.w600,
         ),

@@ -1,63 +1,52 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'dart:math';
 
-import '../config/merchant_config.dart';
 import '../models/transaction.dart';
+import 'api_client.dart';
 
 /// Service untuk semua pemanggilan API pembayaran.
 ///
 /// Semua HTTP call dikumpulkan di sini agar tidak ada logika jaringan
-/// yang masuk ke dalam screen/UI.
+/// yang masuk ke dalam screen/UI. Server & API key diambil dari profil
+/// aktif di pengaturan (lihat `AppSettings`).
 class PaymentService {
-  final MerchantConfig _config = MerchantConfig.instance;
+  PaymentService({ApiClient? client}) : _api = client ?? ApiClient();
 
-  /// Header default untuk setiap request
-  Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'X-Api-Key': _config.apiKey,
-      };
+  final ApiClient _api;
+
+  String _encode(String id) => Uri.encodeComponent(id.trim());
 
   /// Membuat transaksi baru di backend.
   ///
   /// Endpoint: POST /api/transactions
-  /// Body: { amount, method, customer_ref? }
-  /// method harus 'QRIS' atau 'BANK_TRANSFER'
-  /// Response: { success, data: { transaction_id, amount, method, payment_detail, expired_at, status } }
+  /// Body: { amount, method, customer_ref }
   Future<TransactionModel> createTransaction({
     required double amount,
     required String method,
     String? customerRef,
   }) async {
-    final url = Uri.parse('${_config.baseUrl}/api/transactions');
+    final ref = (customerRef == null || customerRef.trim().isEmpty)
+        ? 'UJI-SMARTPAY-${DateTime.now().millisecondsSinceEpoch}'
+        : customerRef.trim();
+    final data = await _api.data(
+      'POST',
+      '/api/transactions',
+      body: {'amount': amount.round(), 'method': method, 'customer_ref': ref},
+      action: 'Membuat tagihan',
+    );
+    return TransactionModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
 
-    try {
-      final body = <String, dynamic>{
-        'amount': amount,
-        'method': method,
-      };
-      if (customerRef != null && customerRef.isNotEmpty) {
-        body['customer_ref'] = customerRef;
-      }
-
-      final response = await http.post(
-        url,
-        headers: _headers,
-        body: jsonEncode(body),
-      );
-
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        // Response dibungkus { success, data: { ... } }
-        return TransactionModel.fromJson(decoded['data']);
-      } else {
-        final error = decoded['error'] ?? 'Unknown error';
-        throw Exception('Gagal membuat transaksi: $error');
-      }
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('Koneksi ke server gagal: $e');
-    }
+  /// Membuat tagihan uji (untuk mencoba alur bayar tanpa Sparkleen).
+  Future<TransactionModel> createTestBill({
+    required double amount,
+    String method = 'QRIS',
+  }) {
+    final suffix = Random().nextInt(0xFFFFFF).toRadixString(16).padLeft(6, '0');
+    return createTransaction(
+      amount: amount,
+      method: method,
+      customerRef: 'UJI-SMARTPAY-${suffix.toUpperCase()}',
+    );
   }
 
   /// Mencari target transfer bank (hanya prototype).
@@ -68,110 +57,82 @@ class PaymentService {
     required String bankName,
     required String accountNumber,
   }) async {
-    final url = Uri.parse('${_config.baseUrl}/api/transactions/find-transfer-target');
-
-    try {
-      final body = <String, dynamic>{
+    final data = await _api.data(
+      'POST',
+      '/api/transactions/find-transfer-target',
+      body: {
         'amount': amount,
         'bank_name': bankName,
         'account_number': accountNumber,
-      };
-
-      final response = await http.post(
-        url,
-        headers: _headers,
-        body: jsonEncode(body),
-      );
-
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-
-      if (response.statusCode == 200) {
-        return TransactionModel.fromJson(decoded['data']);
-      } else {
-        final error = decoded['error'] ?? 'Unknown error';
-        throw Exception('Transfer ditolak: $error');
-      }
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('Koneksi ke server gagal: $e');
-    }
+      },
+      action: 'Transfer',
+    );
+    return TransactionModel.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
   /// Memproses pembayaran untuk transaksi yang sudah ada.
   ///
   /// Endpoint: POST /api/transactions/:id/pay
-  /// Tidak perlu body — method sudah ditentukan saat create.
-  /// Response: { success, data: { transaction_id, status, amount, method, paid_at } }
   Future<TransactionModel> processPayment({
     required String transactionId,
   }) async {
-    final encodedId = Uri.encodeComponent(transactionId);
-    final url =
-        Uri.parse('${_config.baseUrl}/api/transactions/$encodedId/pay');
+    final data = await _api.data(
+      'POST',
+      '/api/transactions/${_encode(transactionId)}/pay',
+      action: 'Pembayaran',
+    );
+    return TransactionModel.fromJson(Map<String, dynamic>.from(data as Map));
+  }
 
-    try {
-      final response = await http.post(url, headers: _headers);
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-
-      if (response.statusCode == 200) {
-        return TransactionModel.fromJson(decoded['data']);
-      } else {
-        final error = decoded['error'] ?? 'Unknown error';
-        throw Exception('Gagal memproses pembayaran: $error');
-      }
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('Koneksi ke server gagal: $e');
-    }
+  /// Membatalkan tagihan yang masih menunggu.
+  ///
+  /// Endpoint: POST /api/transactions/:id/cancel
+  Future<TransactionModel> cancelTransaction({
+    required String transactionId,
+  }) async {
+    final data = await _api.data(
+      'POST',
+      '/api/transactions/${_encode(transactionId)}/cancel',
+      action: 'Pembatalan',
+    );
+    return TransactionModel.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
   /// Mengecek status transaksi terkini.
   ///
   /// Endpoint: GET /api/transactions/:id/status
-  /// Response: { success, data: { id, amount, method, status, paid_at, expired_at } }
   Future<TransactionModel> checkStatus({
     required String transactionId,
   }) async {
-    final encodedId = Uri.encodeComponent(transactionId);
-    final url = Uri.parse(
-        '${_config.baseUrl}/api/transactions/$encodedId/status');
-
-    try {
-      final response = await http.get(url, headers: _headers);
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-
-      if (response.statusCode == 200) {
-        return TransactionModel.fromJson(decoded['data']);
-      } else {
-        final error = decoded['error'] ?? 'Unknown error';
-        throw Exception('Gagal mengecek status: $error');
-      }
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('Koneksi ke server gagal: $e');
-    }
+    final data = await _api.data(
+      'GET',
+      '/api/transactions/${_encode(transactionId)}/status',
+      action: 'Cek status',
+    );
+    return TransactionModel.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
   /// Mengambil riwayat transaksi.
   ///
-  /// Endpoint: GET /api/transactions
-  Future<List<TransactionModel>> fetchTransactionHistory() async {
-    final url = Uri.parse('${_config.baseUrl}/api/transactions');
-
-    try {
-      final response = await http.get(url, headers: _headers);
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-
-      if (response.statusCode == 200) {
-        final List<dynamic> data = decoded['data'] ?? [];
-        return data.map((json) => TransactionModel.fromJson(json)).toList();
-      } else {
-        final error = decoded['error'] ?? 'Unknown error';
-        throw Exception('Gagal mengambil riwayat: $error');
-      }
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('Koneksi ke server gagal: $e');
-    }
+  /// Endpoint: GET /api/transactions?limit=&status=
+  /// (server lama mengabaikan parameter dan mengembalikan 10 terbaru).
+  Future<List<TransactionModel>> fetchTransactionHistory({
+    int limit = 50,
+    String? status,
+  }) async {
+    final data = await _api.data(
+      'GET',
+      '/api/transactions',
+      query: {
+        'limit': '$limit',
+        if (status != null) 'status': status,
+      },
+      action: 'Mengambil riwayat',
+    );
+    final list = data is List ? data : const [];
+    return list
+        .whereType<Map>()
+        .map((json) => TransactionModel.fromJson(Map<String, dynamic>.from(json)))
+        .toList();
   }
 }

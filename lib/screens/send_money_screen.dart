@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import '../services/api_client.dart';
 import '../services/payment_service.dart';
 import '../widgets/amount_input.dart';
 import '../widgets/primary_button.dart';
@@ -85,7 +86,7 @@ class _SendMoneyScreenState extends State<SendMoneyScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString()),
+          content: Text(friendlyError(e)),
           backgroundColor: AppTheme.error,
           behavior: SnackBarBehavior.floating,
         ),

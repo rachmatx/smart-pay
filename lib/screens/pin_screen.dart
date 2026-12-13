@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 
 import '../config/app_theme.dart';
 import '../models/transaction.dart';
+import '../services/api_client.dart';
+import '../services/app_settings.dart';
 import '../services/payment_service.dart';
 import 'status_screen.dart';
 
@@ -49,8 +51,10 @@ class _PinScreenState extends State<PinScreen> with SingleTickerProviderStateMix
         }
       });
 
-    // Check biometric after small delay
-    Future.delayed(const Duration(milliseconds: 500), _checkBiometric);
+    // Check biometric after small delay (bisa dimatikan di Saya > Keamanan)
+    if (AppSettings.instance.biometricEnabled) {
+      Future.delayed(const Duration(milliseconds: 500), _checkBiometric);
+    }
   }
 
   @override
@@ -124,8 +128,8 @@ class _PinScreenState extends State<PinScreen> with SingleTickerProviderStateMix
     // Simulate network delay for verification
     await Future.delayed(const Duration(milliseconds: 500));
 
-    // Hardcode PIN for prototype purpose (123456 is correct)
-    if (_pin == '123456') {
+    // PIN disimpan (hash) di perangkat; bawaan 123456, bisa diubah di Saya.
+    if (AppSettings.instance.verifyPin(_pin)) {
       _processPayment();
     } else {
       setState(() {
@@ -166,7 +170,7 @@ class _PinScreenState extends State<PinScreen> with SingleTickerProviderStateMix
       _shakeController.forward();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString()),
+          content: Text(friendlyError(e)),
           backgroundColor: AppTheme.error,
         ),
       );
@@ -197,7 +201,9 @@ class _PinScreenState extends State<PinScreen> with SingleTickerProviderStateMix
             ),
             const SizedBox(height: 8),
             Text(
-              'PIN Anda untuk konfirmasi (tes: 123456)',
+              AppSettings.instance.usesDefaultPin
+                  ? 'PIN Anda untuk konfirmasi (bawaan: 123456)'
+                  : 'PIN Anda untuk konfirmasi',
               style: TextStyle(
                 color: Colors.white.withValues(alpha: 0.8),
                 fontSize: 14,

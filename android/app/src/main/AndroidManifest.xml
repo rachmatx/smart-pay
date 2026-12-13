@@ -2,9 +2,11 @@
     <!-- Izinkan cleartext traffic untuk koneksi ke backend di jaringan lokal -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:usesCleartextTraffic="true"
-        android:label="SmartPay"
+        android:label="Smart Pay"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -36,6 +38,13 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="smartpay" android:host="pay"/>
+            </intent-filter>
+            <!-- Impor konfigurasi server: smartpay://config?name=&url=&key= (selalu dikonfirmasi) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="smartpay" android:host="config"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

@@ -1,19 +1,21 @@
-/// Konfigurasi merchant untuk koneksi ke backend SmartPay.
+import '../services/app_settings.dart';
+
+/// Konfigurasi merchant aktif untuk koneksi ke backend payment-api.
 ///
-/// Ganti [baseUrl] dan [apiKey] sesuai dengan proyek yang digunakan.
-/// Kelas ini menggunakan pola singleton agar konfigurasi konsisten
-/// di seluruh aplikasi.
+/// Nilainya tidak lagi di-hardcode: URL dan API key dibaca dari profil
+/// server yang dipilih di **Saya > Server & Koneksi** (lihat [AppSettings]).
 class MerchantConfig {
   MerchantConfig._internal();
 
   static final MerchantConfig _instance = MerchantConfig._internal();
 
-  /// Singleton instance
   static MerchantConfig get instance => _instance;
 
-  /// Base URL backend (Gunakan IP komputer agar HP bisa mengaksesnya via WiFi)
-  String baseUrl = 'https://payment-api-production-ba66.up.railway.app';
+  /// Base URL payment-api aktif, tanpa garis miring di akhir.
+  String get baseUrl => AppSettings.instance.active.baseUrl;
 
-  /// API Key untuk otentikasi ke backend
-  String apiKey = 'my-super-secret-key-123';
+  /// API key merchant aktif (harus sama dengan PAYMENT_API_KEY di Laundry).
+  String get apiKey => AppSettings.instance.active.apiKey;
+
+  Duration get timeout => AppSettings.instance.timeout;
 }
